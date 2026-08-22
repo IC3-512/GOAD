@@ -17,5 +17,12 @@ echo "Disable cloudbaseinit at start"
 Set-Service -Name cloudbase-init -StartupType Disabled
 
 # Run sysprep
+# /quit makes sysprep generalize, exit, and leave Windows running. Without an explicit
+# option sysprep tears the machine down while packer's provisioner is still connected,
+# so the build dies at the last step with:
+#   Error uploading script: ... dial tcp <ip>:5986: connect: no route to host
+#   ==> Builds finished but no artifacts were created.
+# With /quit the provisioner returns cleanly and packer stops the VM and converts it to
+# a template itself -- same end state, without losing the WinRM connection.
 cd "C:\Program Files\Cloudbase Solutions\Cloudbase-Init\conf\"
-start-process -FilePath "C:/Windows/system32/sysprep/sysprep.exe" -ArgumentList "/generalize /oobe /mode:vm /unattend:cloudbase-init-unattend.xml" -wait
+start-process -FilePath "C:/Windows/system32/sysprep/sysprep.exe" -ArgumentList "/generalize /oobe /mode:vm /unattend:cloudbase-init-unattend.xml /quit" -wait
