@@ -6,3 +6,11 @@ proxmox_node            = "proxmox-goad"
 proxmox_pool            = "Templates"
 proxmox_iso_storage     = "local"
 proxmox_vm_storage      = "local-lvm"
+
+# Network for the build VM. Must match the bridge your templates' clones will use
+# (pm_network_bridge / pm_vlan in goad.ini). Set proxmox_vlan_tag = "" if the bridge is
+# not VLAN-aware.
+proxmox_bridge          = "vmbr3"
+proxmox_network_model   = "virtio"
+proxmox_vlan_tag        = "10"
+

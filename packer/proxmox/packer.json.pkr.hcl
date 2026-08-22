@@ -39,10 +39,23 @@ source "proxmox-iso" "windows" {
   insecure_skip_tls_verify = "${var.proxmox_skip_tls_verify}"
   iso_file                 = "${var.iso_file}"
   memory                   = "${var.vm_memory}"
-  network_adapters {
-    bridge = "vmbr3"
-    model  = "virtio"
-    vlan_tag = "10"
+  # Proxmox rejects tag=0 ("value must have a minimum value of 1") and the plugin sends
+  # the field whenever it is set, so an untagged bridge needs the attribute omitted
+  # entirely. Exactly one of these blocks is emitted.
+  dynamic "network_adapters" {
+    for_each = var.proxmox_vlan_tag == "" ? [1] : []
+    content {
+      bridge = "${var.proxmox_bridge}"
+      model  = "${var.proxmox_network_model}"
+    }
+  }
+  dynamic "network_adapters" {
+    for_each = var.proxmox_vlan_tag == "" ? [] : [1]
+    content {
+      bridge   = "${var.proxmox_bridge}"
+      model    = "${var.proxmox_network_model}"
+      vlan_tag = "${var.proxmox_vlan_tag}"
+    }
   }
   node                 = "${var.proxmox_node}"
   os                   = "${var.os}"
