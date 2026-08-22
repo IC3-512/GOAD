@@ -9,17 +9,38 @@
       dest: 'c:\setup\mssql\SSMS_installer.exe'
   when: not ssms_installer_file.stat.exists
 
+# https://aka.ms/ssmsfullsetup now serves SSMS 20+ (vs_SSMS.exe), which installs to
+# "%ProgramFiles%\Microsoft SQL Server Management Studio <version>" rather than the
+# 32-bit "Studio 18" path. Match any installed version so the role stays idempotent
+# whichever generation of the installer the URL happens to serve.
 - name: check SSMS installation already done
-  win_stat:
-    path: "C:\\Program Files (x86)\\Microsoft SQL Server Management Studio 18"
+  win_shell: |
+    $paths = @(
+      "$env:ProgramFiles\Microsoft SQL Server Management Studio*",
+      "${env:ProgramFiles(x86)}\Microsoft SQL Server Management Studio*"
+    )
+    if (Get-Item -Path $paths -ErrorAction SilentlyContinue) { "installed" } else { "missing" }
   register: ssms_installation
+  changed_when: false
 
+# SSMS 20+ ships as a Visual Studio bootstrapper, which silently ignores the legacy
+# "/install /quiet /norestart" switches: the process starts, does nothing and never
+# exits, so win_command blocks until the play is killed. Use the bootstrapper switches.
+#
+# rc 3010 is ERROR_SUCCESS_REBOOT_REQUIRED -- a successful install that wants a reboot,
+# which the next task performs anyway.
+#
+# async/poll caps the task so a future change to the installer degrades into a task
+# failure rather than an unbounded hang.
 - name: Install SSMS
-  win_command: c:\setup\mssql\SSMS_installer.exe /install /quiet /norestart
+  win_command: c:\setup\mssql\SSMS_installer.exe --quiet --norestart --wait
   register: install_ssmss
-  when: not ssms_installation.stat.exists
+  when: ssms_installation.stdout is search('missing')
+  async: 1800
+  poll: 30
+  failed_when: install_ssmss.rc | default(1) not in [0, 3010]
 
 - name: Reboot after install
   win_reboot:
     reboot_timeout: 600
-  when: not ssms_installation.stat.exists
+  when: ssms_installation.stdout is search('missing')
